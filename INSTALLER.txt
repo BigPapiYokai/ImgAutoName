@@ -1,6 +1,6 @@
-ImgAutoName installer (v1.1.0)
+ImgAutoName installer (v1.2.1)
 ===============================
-ImgAutoName-Setup-v1.1.0.exe
+ImgAutoName-Setup-v1.2.1.exe
 - Standard Windows installer (Inno Setup): installs to Program Files (per-user
   fallback), adds Start-menu + optional desktop shortcuts (custom icon),
   and registers a proper uninstaller.

@@ -1,5 +1,5 @@
 @echo off
-rem Build ImgAutoName-Setup-v1.1.0.exe (onedir PyInstaller app + Inno Setup).
+rem Build ImgAutoName-Setup-v1.2.1.exe (onedir PyInstaller app + Inno Setup).
 rem Requires: pip install pyinstaller pillow  +  Inno Setup 6 (winget install JRSoftware.InnoSetup)
 cd /d "%~dp0"
 python -m PyInstaller --noconfirm --clean --onedir --windowed --name ImgAutoName --icon assets\icon.ico --add-data "assets\icon.png;assets" app.py
@@ -11,7 +11,7 @@ if not exist "%ISCC%" goto :noiscc
 "%ISCC%" packaging\ImgAutoName.iss
 if errorlevel 1 goto :err
 echo.
-echo Built: dist-installer\ImgAutoName-Setup-v1.1.0.exe
+echo Built: dist-installer\ImgAutoName-Setup-v1.2.1.exe
 pause
 goto :eof
 :noiscc

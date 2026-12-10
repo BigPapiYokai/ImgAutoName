@@ -3,7 +3,7 @@
 ; Keep MyAppVersion / OutputBaseFilename in sync with the VERSION file.
 
 #define MyAppName "ImgAutoName"
-#define MyAppVersion "1.1.0"
+#define MyAppVersion "1.2.1"
 #define MyAppExeName "ImgAutoName.exe"
 
 [Setup]
@@ -17,7 +17,7 @@ DefaultGroupName=ImgAutoName
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
 OutputDir=..\dist-installer
-OutputBaseFilename=ImgAutoName-Setup-v1.1.0
+OutputBaseFilename=ImgAutoName-Setup-v1.2.1
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
