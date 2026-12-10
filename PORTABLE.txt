@@ -1,4 +1,4 @@
-ImgAutoName portable (v1.1.0)
+ImgAutoName portable (v1.2.0)
 =============================
 Single-file build: ImgAutoName-portable.exe
 - No installation, no Python required. Copy the exe anywhere and run it.
