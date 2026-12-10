@@ -11,7 +11,7 @@ from tkinter import filedialog, messagebox, ttk
 
 import ai_client, metadata, naming, themes, tooltips
 
-__version__ = "1.2.0"
+__version__ = "1.2.1"
 
 try:
     from PIL import Image, ImageTk
@@ -599,7 +599,7 @@ Nothing is renamed until you press Apply.""", parent=self)
         self.log_msg("Tip: tick 'Include subfolders' before adding if you want nested folders scanned.")
 
     def _selected_items(self):
-        return [self.items[int(i)] for i in self.tree.selection()] if self.tree.selection() else []
+        return [self.items[self.tree.index(iid)] for iid in self.tree.selection()]
 
     def remove_selected(self):
         iids = list(self.tree.selection())
