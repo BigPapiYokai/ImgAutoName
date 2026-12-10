@@ -4,7 +4,7 @@ Stdlib-only HTTP (urllib) so the app runs anywhere Python does.
 Images are down-scaled with Pillow (if available) before upload to
 keep requests fast/cheap.
 """
-import base64, io, json, urllib.request, urllib.error
+import base64, io, json, re, urllib.request, urllib.error
 
 PROMPT_TEMPLATE = """Look at this image and invent a short, descriptive filename for it.
 
@@ -24,6 +24,49 @@ def build_prompt(sep="-", max_words=6, style=""):
                 else "red_double_decker_bus_london_street")
     extra = style.strip() or f"{max_words} words or fewer, words joined by {joiner}s, lowercase."
     return PROMPT_TEMPLATE.format(style=extra, examples=examples)
+
+PROMPT_FULL_TEMPLATE = """Look at this image. Reply with ONLY a JSON object (no markdown, no extra text):
+{{"filename": "...", "description": "...", "keywords": ["...", "..."]}}
+
+Rules:
+- "filename": short descriptive name of the MAIN subject(s) — objects, people, animals, place, activity. {style}
+- "description": one clear sentence describing the image (who/what/where, notable details).
+- "keywords": 3-8 short keyword phrases useful as photo tags.
+- No file extension in "filename".
+Example: {{"filename": "golden-retriever-puppy-in-grass", "description": "A golden retriever puppy lying in green grass looking at the camera.", "keywords": ["golden retriever", "puppy", "dog", "grass", "pet"]}}"""
+
+def build_prompt_full(sep="-", max_words=6, style=""):
+    s = sep if sep in ("-", "_") else "-"
+    joiner = "hyphen" if s == "-" else "underscore"
+    extra = style.strip() or f"{max_words} words or fewer, words joined by {joiner}s, lowercase."
+    return PROMPT_FULL_TEMPLATE.format(style=extra)
+
+def parse_full(text: str, fallback_stem: str = "") -> dict:
+    """Parse a describe_full reply into {filename, description, keywords}.
+    Tolerates plain-name replies by synthesising description/keywords."""
+    out = {"filename": "", "description": "", "keywords": []}
+    if text:
+        t = text.strip()
+        m = t[t.find("{"):t.rfind("}") + 1] if "{" in t and "}" in t else ""
+        if m:
+            try:
+                obj = json.loads(m)
+                out["filename"] = str(obj.get("filename") or obj.get("name") or "")
+                out["description"] = str(obj.get("description") or obj.get("caption") or "")
+                kw = obj.get("keywords") or obj.get("tags") or []
+                out["keywords"] = [str(k).strip() for k in kw if str(k).strip()][:10] if isinstance(kw, list) else [str(kw)]
+            except Exception:
+                pass
+        if not out["filename"]:
+            out["filename"] = _clean_reply(text)
+    if not out["filename"]:
+        out["filename"] = fallback_stem
+    if not out["description"] and out["filename"]:
+        out["description"] = re.sub(r'[-_]+', ' ', out["filename"]).strip().capitalize() + "."
+    if not out["keywords"] and out["filename"]:
+        words = re.sub(r'^\d{4}-\d{2}-\d{2}[-_]', '', out["filename"])
+        out["keywords"] = [w for w in re.split(r'[-_\s]+', words) if w]
+    return out
 
 def encode_image(path: str, max_dim: int = 1024, quality: int = 82) -> str:
     """base64 JPEG, down-scaled. Falls back to the raw file bytes if Pillow fails."""
@@ -68,7 +111,12 @@ def _clean_reply(text: str) -> str:
     text = text.splitlines()[0] if text else ""
     return text.strip().strip('"').strip("`").strip()
 
-class OllamaClient:
+class _DescribeFull:
+    """Mixin: describe_full() on top of each client's describe()."""
+    def describe_full(self, image_b64: str, prompt: str) -> dict:
+        return parse_full(self.describe(image_b64, prompt))
+
+class OllamaClient(_DescribeFull):
     """Local models via Ollama: https://ollama.com  (try: llava, qwen2.5-vl, llama3.2-vision)"""
     def __init__(self, base_url="http://localhost:11434", model="llava", timeout=300):
         self.base = base_url.rstrip("/"); self.model = model; self.timeout = timeout
@@ -87,7 +135,7 @@ class OllamaClient:
             return f"Connected. Installed models: {', '.join(names[:8])} (yours: {self.model})"
         return "Connected to Ollama."
 
-class OpenAICompatClient:
+class OpenAICompatClient(_DescribeFull):
     """OpenAI, OpenRouter, LM Studio, llama.cpp-server, etc. — anything
     exposing POST /chat/completions with vision."""
     def __init__(self, base_url="https://api.openai.com/v1", model="gpt-4o-mini",
