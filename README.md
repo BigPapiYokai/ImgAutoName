@@ -1,6 +1,6 @@
 # ImgAutoName
 
-**Version 1.1.0**
+**Version 1.2.0**
 
 Rename images by **what's in them**, not by camera serial numbers (`IMG_4821.jpg` → `golden-retriever-puppy-in-grass.jpg`).
 
@@ -52,10 +52,20 @@ LM Studio, llama.cpp server, …: pick *Custom*, set the base URL (e.g. `http://
 |---|---|
 | `app.py` | The GUI |
 | `ai_client.py` | Ollama + OpenAI-compatible vision clients, prompt |
+| `metadata.py` | EXIF/XP (JPEG), PNG text, TIFF/WebP metadata writing |
 | `naming.py` | Filename sanitising, EXIF date, collision handling |
 | `themes.py` / `tooltips.py` | Colour themes (⚙ Settings tab) and hover help bubbles |
 | `config.json` | Created on first run — saves your settings (incl. API key, treat it like a secret) |
 | `undo_history.json` | Last rename batches, for Undo |
+
+## Fill image metadata (v1.2.0)
+
+Tick **Metadata → Fill image metadata on Apply** (Renamer tab, or the same switch on the ⚙ Settings tab). The AI then returns a one-sentence description and keywords for each photo (shown in the preview pane and in the CSV export), and **Apply** writes them *inside* the renamed/copied/moved file:
+
+- **JPEG** — EXIF + Windows XP tags: ImageDescription, XPTitle, XPSubject, XPKeywords, XPComment, UserComment, Software, Copyright, DateTime/DateTimeOriginal. Written with `piexif` by rewriting only the EXIF segment, so pixel data is untouched; existing camera tags are preserved, gaps (dates) are filled.
+- **PNG** — lossless re-save with Title / Description / Comment / Keywords / Software / Creation Time text chunks.
+- **TIFF / WebP** — equivalent EXIF tags (WebP is re-encoded at quality 95).
+- GIF/BMP/HEIC: reported as unsupported in the log; everything else still renames normally.
 
 ## Tabs & themes (v1.1.0)
 
