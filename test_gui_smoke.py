@@ -1,0 +1,51 @@
+"""End-to-end smoke test: launch GUI, add photos, mock the AI, analyze, rename on disk.
+Run: python test_gui_smoke.py   (needs a display; creates temp files only)"""
+import os, tempfile, time
+from PIL import Image
+import app as appmod
+import ai_client
+
+# Mock AI + dialogs
+ai_client.OllamaClient.describe = lambda self, b64, prompt: "Red Sports Car on Road"
+appmod.messagebox.askyesno = lambda *a, **k: True
+appmod.messagebox.showinfo = lambda *a, **k: None
+appmod.messagebox.showwarning = lambda *a, **k: None
+
+def pump(root, until, timeout=30):
+    t0 = time.time()
+    while time.time() - t0 < timeout:
+        root.update()
+        if until(): return True
+        time.sleep(0.05)
+    return False
+
+with tempfile.TemporaryDirectory() as d:
+    paths = []
+    for name, color in [("IMG_0001.jpg", (200, 30, 30)), ("IMG_0002.jpg", (30, 30, 200))]:
+        p = os.path.join(d, name)
+        Image.new("RGB", (400, 300), color).save(p); paths.append(p)
+
+    root = appmod.App(); root.withdraw()
+    try:
+        root._add_paths(paths)
+        assert len(root.items) == 2, root.items
+        root.analyze(False)
+        assert pump(root, lambda: not root.busy), "analyze never finished"
+        for it in root.items:
+            assert it.proposed == "red-sports-car-on-road", it
+            assert it.status.startswith("Ready"), it
+        print("proposed:", [i.proposed for i in root.items])
+
+        root.apply_renames()
+        assert pump(root, lambda: not root.busy), "apply never finished"
+        on_disk = sorted(os.listdir(d))
+        print("on disk:", on_disk)
+        assert on_disk == ["red-sports-car-on-road.jpg", "red-sports-car-on-road_2.jpg"], on_disk
+
+        root.undo_last()
+        on_disk = sorted(os.listdir(d))
+        print("after undo:", on_disk)
+        assert on_disk == ["IMG_0001.jpg", "IMG_0002.jpg"], on_disk
+        print("GUI SMOKE PASS")
+    finally:
+        root.destroy()

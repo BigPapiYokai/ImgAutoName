@@ -1,0 +1,12 @@
+# user settings (may contain an API key!) + undo history
+config.json
+undo_history.json
+# python
+__pycache__/
+*.pyc
+# build artifacts (built exes live on the portable / installer branches)
+build/
+dist/
+*.spec
+*.exe
+!README*.md
