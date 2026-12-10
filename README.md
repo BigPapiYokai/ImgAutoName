@@ -1,5 +1,7 @@
 # ImgAutoName
 
+**Version 1.1.0**
+
 Rename images by **what's in them**, not by camera serial numbers (`IMG_4821.jpg` → `golden-retriever-puppy-in-grass.jpg`).
 
 Pick files or a folder → a vision AI looks at each picture and invents a short descriptive name → you preview/edit the suggestions → Apply renames them (in place, or copy/move to a destination folder). Nothing changes until you press **Apply**, and **Undo Last Batch** reverses a completed batch.
@@ -51,7 +53,23 @@ LM Studio, llama.cpp server, …: pick *Custom*, set the base URL (e.g. `http://
 | `app.py` | The GUI |
 | `ai_client.py` | Ollama + OpenAI-compatible vision clients, prompt |
 | `naming.py` | Filename sanitising, EXIF date, collision handling |
+| `themes.py` / `tooltips.py` | Colour themes (⚙ Settings tab) and hover help bubbles |
 | `config.json` | Created on first run — saves your settings (incl. API key, treat it like a secret) |
 | `undo_history.json` | Last rename batches, for Undo |
+
+## Tabs & themes (v1.1.0)
+
+- **🖼 Renamer tab** — the main workflow, plus a 🎓 **Tutorial** wizard (step-by-step) and ❓ Help.
+- **⚙ Settings tab** — 6 themes (Light, Midnight Dark, Ocean, Forest, Sunset, Grape), toggles for hover tooltips, list thumbnails, rename confirmation, skipping already-named/duplicate images, plus Save/Reset and an About box with the version.
+- **Hover tooltips everywhere** — pause over any button or field and a bubble explains it; it disappears when you move away. Turn them off in Settings.
+- Extras: right-click a row (analyze / open / reveal in Explorer / copy name), keyboard shortcuts (`Ctrl+O`, `Ctrl+Shift+A`, `Ctrl+Enter`, `Delete`), **Find Duplicates** (byte-identical copies), **Export Plan (CSV)**, thumbnails in the list, files/folders passed on the command line are auto-loaded.
+
+## Downloads (branches)
+
+| Branch | Contents |
+|---|---|
+| `main` | Source code |
+| `portable` | `ImgAutoName-portable.exe` — single-file, no install, run it from anywhere |
+| `installer` | `ImgAutoName-Setup.exe` — proper installer with desktop/Start-menu shortcuts and an uninstaller |
 
 Supported formats: jpg, jpeg, png, webp, gif, bmp, tif/tiff, heic/heif (HEIC previews may need the `pillow-heif` plugin).
