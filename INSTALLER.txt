@@ -1,0 +1,9 @@
+ImgAutoName installer (v1.1.0)
+===============================
+ImgAutoName-Setup-v1.1.0.exe
+- Standard Windows installer (Inno Setup): installs to Program Files (per-user
+  fallback), adds Start-menu + optional desktop shortcuts (custom icon),
+  and registers a proper uninstaller.
+- No Python required at runtime (PyInstaller onedir build bundled inside).
+- Settings are stored in %APPDATA%\ImgAutoName when Program Files isn't writable.
+- Portable single-file build is on the 'portable' branch; source is on 'main'.
