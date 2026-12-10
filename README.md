@@ -1,6 +1,6 @@
 # ImgAutoName
 
-**Version 1.2.0**
+**Version 1.2.1**
 
 Rename images by **what's in them**, not by camera serial numbers (`IMG_4821.jpg` → `golden-retriever-puppy-in-grass.jpg`).
 

@@ -33,6 +33,11 @@ with tempfile.TemporaryDirectory() as d:
     try:
         root._add_paths(paths)
         assert len(root.items) == 2, root.items
+        # regression: actually selecting a row (Treeview iids are 'I001', not ints)
+        first_iid = root.tree.get_children()[0]
+        root.tree.selection_set(first_iid); root.update()
+        assert [i.path for i in root._selected_items()] == [paths[0]], root._selected_items()
+        root._show_preview()
         root.meta_var.set(True)   # exercise the metadata checkbox path
         root.analyze(False)
         assert pump(root, lambda: not root.busy), "analyze never finished"
