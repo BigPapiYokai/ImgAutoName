@@ -1,0 +1,7 @@
+ImgAutoName portable (v1.1.0)
+=============================
+Single-file build: ImgAutoName-portable.exe
+- No installation, no Python required. Copy the exe anywhere and run it.
+- Settings (config.json) are saved next to the exe when that folder is writable.
+- Built with PyInstaller from app.py (see build_portable.bat).
+- Source code is on the 'main' branch; the installer build is on the 'installer' branch.
