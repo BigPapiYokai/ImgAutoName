@@ -7,6 +7,10 @@ import ai_client
 
 # Mock AI + dialogs
 ai_client.OllamaClient.describe = lambda self, b64, prompt: "Red Sports Car on Road"
+ai_client.OllamaClient.describe_full = lambda self, b64, prompt: {
+    "filename": "Red Sports Car on Road",
+    "description": "A red sports car on a coastal road.",
+    "keywords": ["red car", "coastal road"]}
 appmod.messagebox.askyesno = lambda *a, **k: True
 appmod.messagebox.showinfo = lambda *a, **k: None
 appmod.messagebox.showwarning = lambda *a, **k: None
@@ -29,18 +33,26 @@ with tempfile.TemporaryDirectory() as d:
     try:
         root._add_paths(paths)
         assert len(root.items) == 2, root.items
+        root.meta_var.set(True)   # exercise the metadata checkbox path
         root.analyze(False)
         assert pump(root, lambda: not root.busy), "analyze never finished"
         for it in root.items:
             assert it.proposed == "red-sports-car-on-road", it
             assert it.status.startswith("Ready"), it
         print("proposed:", [i.proposed for i in root.items])
+        assert all(i.description == "A red sports car on a coastal road." for i in root.items), root.items
+        assert all(i.keywords == ["red car", "coastal road"] for i in root.items), root.items
 
         root.apply_renames()
         assert pump(root, lambda: not root.busy), "apply never finished"
         on_disk = sorted(os.listdir(d))
         print("on disk:", on_disk)
         assert on_disk == ["red-sports-car-on-road.jpg", "red-sports-car-on-road_2.jpg"], on_disk
+        import piexif
+        desc = piexif.load(os.path.join(d, on_disk[0]))["0th"].get(270, b"")
+        if isinstance(desc, (tuple, list)): desc = bytes(desc)
+        assert b"coastal road" in desc, desc
+        print("metadata in renamed file OK:", desc[:60])
 
         root.undo_last()
         on_disk = sorted(os.listdir(d))

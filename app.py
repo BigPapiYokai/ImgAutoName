@@ -9,9 +9,9 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from tkinter import filedialog, messagebox, ttk
 
-import ai_client, naming, themes, tooltips
+import ai_client, metadata, naming, themes, tooltips
 
-__version__ = "1.1.0"
+__version__ = "1.2.0"
 
 try:
     from PIL import Image, ImageTk
@@ -55,6 +55,7 @@ DEFAULT_CFG = dict(provider="ollama", base_url=PROVIDERS["ollama"][1], model="ll
                    mode="rename", dest_dir="", recursive=True, parallel=3, prompt_style="",
                    theme="Midnight (Dark)", tips_enabled=True, confirm_apply=True,
                    show_thumbs=True, skip_named=False, skip_duplicates=True,
+                   fill_metadata=False,
                    window_geometry="", last_dir="")
 
 @dataclass
@@ -63,6 +64,8 @@ class Item:
     proposed: str = ""          # stem only, no extension
     status: str = "New"
     raw: str = field(default="", repr=False)
+    description: str = field(default="", repr=False)   # AI sentence (for metadata)
+    keywords: list = field(default_factory=list, repr=False)
 
 def load_json(path, fallback):
     try:
@@ -130,6 +133,7 @@ class App(tk.Tk):
             theme=self.theme_var.get(), tips_enabled=bool(self.tips_var.get()),
             confirm_apply=bool(self.confirm_var.get()), show_thumbs=bool(self.thumbs_var.get()),
             skip_named=bool(self.skip_named_var.get()), skip_duplicates=bool(self.skip_dups_var.get()),
+            fill_metadata=bool(self.meta_var.get()),
             last_dir=self.last_dir)
         return self.cfg
 
@@ -162,7 +166,7 @@ class App(tk.Tk):
         self.theme_var.set(c.get("theme", "Midnight (Dark)"))
         self.tips_var.set(c.get("tips_enabled", True)); self.confirm_var.set(c.get("confirm_apply", True))
         self.thumbs_var.set(c.get("show_thumbs", True)); self.skip_named_var.set(c.get("skip_named", False))
-        self.skip_dups_var.set(c.get("skip_duplicates", True))
+        self.skip_dups_var.set(c.get("skip_duplicates", True)); self.meta_var.set(c.get("fill_metadata", False))
         self._on_provider_change(update_fields=False)
 
     # ---------- layout ----------
@@ -234,6 +238,7 @@ class App(tk.Tk):
         self.lower_var = tk.BooleanVar(value=True); self.date_var = tk.BooleanVar()
         self.mode_var = tk.StringVar(); self.dest_var = tk.StringVar()
         self.par_var = tk.IntVar(value=3); self.style_var = tk.StringVar()
+        self.meta_var = tk.BooleanVar(value=False)
         prow = ttk.Combobox(box, textvariable=self.provider_var, state="readonly", width=52,
                             values=[v[0] for v in PROVIDERS.values()])
         prow.pack(fill="x"); prow.bind("<<ComboboxSelected>>", lambda e: self._on_provider_change())
@@ -275,6 +280,16 @@ class App(tk.Tk):
         self._tip(e, "Folder used by Copy/Move modes. Ignored for 'Rename in place'.")
         b = ttk.Button(f, text="Browse…", command=self.pick_dest); b.pack(side="left")
         self._tip(b, "Choose the destination folder.")
+
+        f = row(box, "Metadata:")
+        w = ttk.Checkbutton(f, text="Fill image metadata on Apply (description, keywords, title, dates…)",
+                            variable=self.meta_var); w.pack(side="left")
+        self._tip(w, "When ticked, the AI also writes a description and keywords, and Apply stores them INSIDE each image file:\n"
+                     "• JPEG: EXIF + Windows XP tags (Title, Subject, Keywords, Comment, Date, Software) — image pixels untouched\n"
+                     "• PNG: Title/Description/Keywords/Software/Creation Time text chunks\n"
+                     "• TIFF/WebP: equivalent EXIF tags\n"
+                     "Existing camera/settings tags are preserved; GIF/BMP/HEIC are reported as unsupported.\n"
+                     "(Same switch on the ⚙ Settings tab.)")
 
         # actions + progress
         act = ttk.Frame(root); act.pack(fill="x", pady=(2, 6))
@@ -368,6 +383,7 @@ class App(tk.Tk):
         for txt, var, tip in [
             ("Skip already-named images on 'Analyze All'", self.skip_named_var, "If an image already has a proposed name, 'Analyze All' leaves it alone (saves AI calls/time). Turn off to re-name everything."),
             ("Skip exact duplicates during analysis", self.skip_dups_var, "Images flagged by 'Find Duplicates' (identical contents) are not sent to the AI and not renamed."),
+            ("Fill image metadata on Apply (EXIF/PNG tags)", self.meta_var, "Same switch as the Metadata checkbox on the Renamer tab. The AI writes a description + keywords and Apply stores them inside each file (JPEG EXIF/XP, PNG text, TIFF/WebP tags). Existing tags are preserved."),
         ]:
             c = ttk.Checkbutton(beh, text=txt, variable=var); c.pack(anchor="w", pady=5); self._tip(c, tip)
         ttk.Label(beh, text="AI provider, model, naming style, destination and parallelism\n are set on the Renamer tab (they apply app-wide).", style="Muted.TLabel").pack(anchor="w", pady=4)
@@ -470,10 +486,10 @@ class App(tk.Tk):
             initialfile="rename_plan.csv", defaultextension=".csv", filetypes=[("CSV", "*.csv")])
         if not path: return
         with open(path, "w", newline="", encoding="utf-8") as f:
-            w = csv.writer(f); w.writerow(["original_path", "proposed_path"])
+            w = csv.writer(f); w.writerow(["original_path", "proposed_path", "description", "keywords"])
             for it in ready:
                 w.writerow([it.path, os.path.join(os.path.dirname(it.path),
-                    it.proposed + os.path.splitext(it.path)[1])])
+                    it.proposed + os.path.splitext(it.path)[1]), it.description, "; ".join(it.keywords)])
         self.log_msg(f"Exported rename plan for {len(ready)} image(s) to {path}")
 
     def find_duplicates(self):
@@ -641,7 +657,9 @@ Nothing is renamed until you press Apply.""", parent=self)
         try: size = os.path.getsize(item.path) // 1024
         except Exception: size = 0
         self.info.configure(text=f"{item.path}\n{size} KB · {item.status}" +
-                                 (f"\nAI said: {item.raw}" if item.raw and item.raw != item.proposed else ""))
+                                 (f"\nAI said: {item.raw}" if item.raw and item.raw != item.proposed else "") +
+                                 (f"\n{item.description}" if item.description else "") +
+                                 (f"\n🏷 {', '.join(item.keywords)}" if item.keywords else ""))
 
     def _apply_entry(self):
         sel = self._selected_items()
@@ -692,25 +710,37 @@ Nothing is renamed until you press Apply.""", parent=self)
         client = self._client()
         if not client: return
         self._save_cfg(); c = self.cfg
-        prompt = ai_client.build_prompt(c["sep"], c["max_words"], c["prompt_style"])
+        want_meta = bool(c.get("fill_metadata"))
+        prompt = (ai_client.build_prompt_full(c["sep"], c["max_words"], c["prompt_style"]) if want_meta
+                  else ai_client.build_prompt(c["sep"], c["max_words"], c["prompt_style"]))
         self.cancel.clear(); self.busy = True
         self.btn_all.configure(state="disabled"); self.btn_apply.configure(state="disabled")
         self.progress.configure(maximum=len(jobs), value=0)
         for it in jobs: it.status = "Analyzing…"; self._set_row(it, status="Analyzing…")
         def work():
             def one(it):
-                if self.cancel.is_set(): return (it, None, "cancelled")
+                if self.cancel.is_set(): return (it, None, "cancelled", "", [])
                 try:
                     b64 = ai_client.encode_image(it.path)
-                    raw = client.describe(b64, prompt)
+                    desc, keywords = "", []
+                    if want_meta and hasattr(client, "describe_full"):
+                        full = client.describe_full(b64, prompt)
+                        raw = full.get("filename", "")
+                        desc, keywords = full.get("description", ""), full.get("keywords", [])
+                    else:
+                        raw = client.describe(b64, prompt)
                     stem = naming.sanitize(raw, c["sep"], c["max_words"], lower=c["lower"])
-                    if not stem: return (it, None, f"AI reply unusable: {raw!r}")
+                    if not stem: return (it, None, f"AI reply unusable: {raw!r}", "", [])
                     if c["include_date"]:
                         d = naming.exif_date_str(it.path)
                         if d: stem = d + c["sep"] + stem
-                    return (it, stem, raw)
+                    if want_meta and not desc:
+                        desc = metadata.humanize(stem) + "."
+                    if want_meta and not keywords:
+                        keywords = [w for w in stem.replace("_", "-").split("-") if w and not w[:4].isdigit()]
+                    return (it, stem, raw, desc, keywords)
                 except Exception as e:
-                    return (it, None, str(e))
+                    return (it, None, str(e), "", [])
             with ThreadPoolExecutor(max_workers=max(1, c["parallel"])) as ex:
                 for res in ex.map(one, jobs):
                     self.events.put(("analyzed", res))
@@ -747,7 +777,10 @@ Nothing is renamed until you press Apply.""", parent=self)
                 ("\n…" if len(plan) > 10 else ""), parent=self):
             return
         self._save_cfg(); self.busy = True
+        want_meta = bool(self.cfg.get("fill_metadata"))
+        meta_ok = meta_skip = meta_fail = 0
         def work():
+            nonlocal meta_ok, meta_skip, meta_fail
             records = []
             for it, dst in plan:
                 try:
@@ -755,9 +788,25 @@ Nothing is renamed until you press Apply.""", parent=self)
                     elif mode == "move": shutil.move(it.path, dst)
                     else: os.rename(it.path, dst)
                     records.append({"src": it.path, "dst": dst, "mode": mode})
+                    if want_meta:
+                        try:
+                            title = metadata.humanize(it.proposed)
+                            desc = it.description or (title + "." if title else "")
+                            kws = it.keywords or [w for w in metadata.strip_date_prefix(it.proposed).replace("_", "-").split("-") if w]
+                            fields = metadata.fill_metadata(dst, title, desc, kws, f"ImgAutoName v{__version__}")
+                            meta_ok += 1
+                            self.events.put(("log", f"🏷 metadata → {os.path.basename(dst)}: {', '.join(fields)}"))
+                        except metadata.UnsupportedFormat as e:
+                            meta_skip += 1
+                            self.events.put(("log", f"🏷 metadata skipped for {os.path.basename(dst)}: {e}"))
+                        except Exception as e:
+                            meta_fail += 1
+                            self.events.put(("log", f"🏷 metadata failed for {os.path.basename(dst)}: {e}"))
                     self.events.put(("renamed", (it, dst, mode)))
                 except Exception as e:
                     self.events.put(("failed", (it, str(e))))
+            if want_meta and records:
+                self.events.put(("log", f"Metadata: filled {meta_ok}, skipped {meta_skip}, failed {meta_fail}."))
             hist = load_json(UNDO_PATH, [])
             hist.append({"mode": mode, "records": records})
             try:
@@ -804,9 +853,12 @@ Nothing is renamed until you press Apply.""", parent=self)
                 if kind == "log":
                     self.log_msg(payload)
                 elif kind == "analyzed":
-                    item, stem, info = payload
+                    item, stem, info = payload[:3]
+                    desc = payload[3] if len(payload) > 3 else ""
+                    keywords = payload[4] if len(payload) > 4 else []
                     if stem:
                         item.proposed, item.raw, item.status = stem, info, "Ready ✓"
+                        item.description, item.keywords = desc, keywords
                         self._set_row(item, stem + os.path.splitext(item.path)[1], "Ready ✓")
                     elif info == "cancelled":
                         item.status = "Cancelled"; self._set_row(item, status="Cancelled")
